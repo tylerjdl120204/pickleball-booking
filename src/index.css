@@ -380,6 +380,182 @@ select.input-control option {
   font-size: 14px;
 }
 
+/* Social page */
+.social-shell {
+  flex: 1;
+  padding: 56px 0 72px;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.1), transparent 30%),
+    radial-gradient(circle at 86% 20%, rgba(163, 230, 53, 0.1), transparent 28%);
+}
+
+.social-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.social-header h1,
+.social-login h1 {
+  font-size: 38px;
+  letter-spacing: 0;
+  margin: 12px 0 10px;
+}
+
+.social-header p,
+.social-login p,
+.social-bio,
+.social-meta,
+.social-status {
+  color: var(--text-secondary);
+}
+
+.social-stats {
+  min-width: 190px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+}
+
+.social-stats strong {
+  color: var(--accent-primary);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.social-controls {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 360px);
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  margin-bottom: 18px;
+}
+
+.social-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.social-tab {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.social-tab.active {
+  background: rgba(163, 230, 53, 0.14);
+  border-color: rgba(163, 230, 53, 0.35);
+  color: var(--accent-primary);
+}
+
+.social-section {
+  margin-top: 28px;
+}
+
+.social-section h2 {
+  font-size: 22px;
+  letter-spacing: 0;
+  margin-bottom: 14px;
+}
+
+.social-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+}
+
+.social-grid.compact {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.social-card {
+  display: grid;
+  gap: 16px;
+  min-height: 290px;
+  padding: 20px;
+  border-radius: var(--radius-md);
+}
+
+.social-card-top {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.avatar-mark {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: var(--bg-primary);
+  font-weight: 900;
+}
+
+.social-card h3 {
+  font-size: 18px;
+  letter-spacing: 0;
+  margin-bottom: 8px;
+}
+
+.social-tags,
+.social-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.social-skill {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.social-bio {
+  min-height: 64px;
+  font-size: 14px;
+}
+
+.social-meta {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.social-actions {
+  margin-top: auto;
+}
+
+.social-status {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.social-login {
+  width: min(100% - 32px, 520px);
+  margin: 40px auto;
+  padding: 32px;
+  border-radius: var(--radius-lg);
+}
+
+.social-login .btn {
+  margin-top: 22px;
+}
+
 /* Modals */
 .modal-overlay {
   position: fixed;
@@ -542,5 +718,18 @@ select.input-control option {
   }
   .container {
     padding: 0 16px;
+  }
+  .social-header,
+  .social-controls {
+    grid-template-columns: 1fr;
+  }
+  .social-header {
+    display: grid;
+  }
+  .social-controls {
+    display: grid;
+  }
+  .social-tabs {
+    overflow-x: auto;
   }
 }

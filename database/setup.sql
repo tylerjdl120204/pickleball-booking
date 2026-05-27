@@ -11,6 +11,7 @@ GO
 USE PickleballBooking;
 GO
 
+IF OBJECT_ID(N'dbo.FriendRequests', N'U') IS NOT NULL DROP TABLE dbo.FriendRequests;
 IF OBJECT_ID(N'dbo.Bookings', N'U') IS NOT NULL DROP TABLE dbo.Bookings;
 IF OBJECT_ID(N'dbo.CourtAmenities', N'U') IS NOT NULL DROP TABLE dbo.CourtAmenities;
 IF OBJECT_ID(N'dbo.Courts', N'U') IS NOT NULL DROP TABLE dbo.Courts;
@@ -23,8 +24,13 @@ CREATE TABLE dbo.Users (
     Email NVARCHAR(255) NOT NULL,
     PasswordHash NVARCHAR(255) NOT NULL,
     SkillLevel NVARCHAR(40) NULL,
+    ProfileType NVARCHAR(20) NOT NULL CONSTRAINT DF_Users_ProfileType DEFAULT N'Player',
+    Bio NVARCHAR(500) NULL,
+    HomeCourt NVARCHAR(120) NULL,
+    AvailabilityNote NVARCHAR(160) NULL,
     CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT SYSUTCDATETIME(),
-    CONSTRAINT UQ_Users_Email UNIQUE (Email)
+    CONSTRAINT UQ_Users_Email UNIQUE (Email),
+    CONSTRAINT CK_Users_ProfileType CHECK (ProfileType IN (N'Player', N'Coach'))
 );
 GO
 
@@ -89,6 +95,26 @@ ON dbo.Bookings (CourtId, BookingDate, StartHour)
 WHERE Status <> N'cancelled';
 GO
 
+CREATE TABLE dbo.FriendRequests (
+    FriendRequestId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_FriendRequests PRIMARY KEY,
+    RequesterUserId INT NOT NULL,
+    AddresseeUserId INT NOT NULL,
+    Status NVARCHAR(20) NOT NULL CONSTRAINT DF_FriendRequests_Status DEFAULT N'pending',
+    CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_FriendRequests_CreatedAt DEFAULT SYSUTCDATETIME(),
+    RespondedAt DATETIME2(0) NULL,
+    CONSTRAINT FK_FriendRequests_Requester FOREIGN KEY (RequesterUserId)
+        REFERENCES dbo.Users (UserId),
+    CONSTRAINT FK_FriendRequests_Addressee FOREIGN KEY (AddresseeUserId)
+        REFERENCES dbo.Users (UserId),
+    CONSTRAINT CK_FriendRequests_Status CHECK (Status IN (N'pending', N'accepted', N'declined')),
+    CONSTRAINT CK_FriendRequests_NotSelf CHECK (RequesterUserId <> AddresseeUserId)
+);
+GO
+
+CREATE UNIQUE INDEX UX_FriendRequests_Direction
+ON dbo.FriendRequests (RequesterUserId, AddresseeUserId);
+GO
+
 INSERT INTO dbo.Courts
     (CourtId, Name, CourtType, Surface, PricePerHour, Rating, ImageKey, Description, MaxPlayers, AvailableStartHour, AvailableEndHour)
 VALUES
@@ -108,6 +134,15 @@ VALUES
     (4, N'LED Lighting'), (4, N'Pro Shop'), (4, N'Water Station'), (4, N'Spectator Seating'), (4, N'Covered'),
     (5, N'LED Lighting'), (5, N'Climate Controlled'), (5, N'Ball Machine'), (5, N'Sound System'), (5, N'Water Station'), (5, N'Spectator Seating'),
     (6, N'LED Lighting'), (6, N'Water Station'), (6, N'Spectator Seating');
+GO
+
+INSERT INTO dbo.Users
+    (FullName, Email, PasswordHash, SkillLevel, ProfileType, Bio, HomeCourt, AvailabilityNote)
+VALUES
+    (N'Maya Santos', N'maya.coach@example.com', N'$2b$12$KkV77FHb7gMsZT5G/VsHvOf3r6zMVsvP5.O6YynsJCnimb.W2RnTC', N'Competitive', N'Coach', N'Drill-focused coach helping players build cleaner footwork and smarter kitchen play.', N'Thunderstrike Arena', N'Weekday mornings'),
+    (N'Jordan Lee', N'jordan.player@example.com', N'$2b$12$KkV77FHb7gMsZT5G/VsHvOf3r6zMVsvP5.O6YynsJCnimb.W2RnTC', N'Intermediate', N'Player', N'Doubles player looking for consistent rally partners and league teammates.', N'Neon Rally Court', N'Evenings after 6 PM'),
+    (N'Rina Cruz', N'rina.coach@example.com', N'$2b$12$KkV77FHb7gMsZT5G/VsHvOf3r6zMVsvP5.O6YynsJCnimb.W2RnTC', N'Advanced', N'Coach', N'Strategy coach for newer players who want better shot selection under pressure.', N'Eclipse Court', N'Saturday clinics'),
+    (N'Andre Miller', N'andre.player@example.com', N'$2b$12$KkV77FHb7gMsZT5G/VsHvOf3r6zMVsvP5.O6YynsJCnimb.W2RnTC', N'Beginner', N'Player', N'New player building confidence through casual games and friendly meetups.', N'Skyline Courts', N'Weekend afternoons');
 GO
 
 CREATE OR ALTER VIEW dbo.vwCourtDetails AS

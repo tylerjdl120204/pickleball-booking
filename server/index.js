@@ -28,6 +28,26 @@ function createToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+function currentUserId(req) {
+  const value = Number(req.get('x-user-id') || req.body?.userId || req.query.userId);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function publicProfile(row) {
+  return {
+    id: row.UserId,
+    name: row.FullName,
+    email: row.Email,
+    skillLevel: row.SkillLevel,
+    profileType: row.ProfileType,
+    bio: row.Bio,
+    homeCourt: row.HomeCourt,
+    availability: row.AvailabilityNote,
+    connectionStatus: row.ConnectionStatus,
+    requestId: row.FriendRequestId,
+  };
+}
+
 app.get('/api/health', async (_req, res) => {
   const pool = await getPool();
   await pool.request().query('SELECT 1 AS ok');
@@ -113,6 +133,212 @@ app.post('/api/auth/login', async (req, res) => {
   } catch (error) {
     console.error('Login failed:', error);
     return res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
+});
+
+app.get('/api/social/people', async (req, res) => {
+  const userId = currentUserId(req);
+  if (!userId) {
+    return res.status(401).json({ error: 'Please log in to view players and coaches.' });
+  }
+
+  const search = `%${String(req.query.search || '').trim()}%`;
+  const profileType = String(req.query.profileType || 'All');
+
+  try {
+    const pool = await getPool();
+    const result = await pool
+      .request()
+      .input('userId', sql.Int, userId)
+      .input('search', sql.NVarChar(255), search)
+      .input('profileType', sql.NVarChar(20), profileType)
+      .query(`
+        SELECT
+          u.UserId,
+          u.FullName,
+          u.Email,
+          u.SkillLevel,
+          u.ProfileType,
+          u.Bio,
+          u.HomeCourt,
+          u.AvailabilityNote,
+          fr.FriendRequestId,
+          CASE
+            WHEN fr.Status = N'accepted' THEN N'friend'
+            WHEN fr.Status = N'pending' AND fr.RequesterUserId = @userId THEN N'pending_sent'
+            WHEN fr.Status = N'pending' AND fr.AddresseeUserId = @userId THEN N'pending_received'
+            WHEN fr.Status = N'declined' THEN N'declined'
+            ELSE N'none'
+          END AS ConnectionStatus
+        FROM dbo.Users u
+        OUTER APPLY (
+          SELECT TOP 1 FriendRequestId, RequesterUserId, AddresseeUserId, Status
+          FROM dbo.FriendRequests
+          WHERE
+            (RequesterUserId = @userId AND AddresseeUserId = u.UserId)
+            OR (RequesterUserId = u.UserId AND AddresseeUserId = @userId)
+          ORDER BY FriendRequestId DESC
+        ) fr
+        WHERE
+          u.UserId <> @userId
+          AND (@profileType = N'All' OR u.ProfileType = @profileType)
+          AND (
+            u.FullName LIKE @search
+            OR u.SkillLevel LIKE @search
+            OR u.ProfileType LIKE @search
+            OR u.HomeCourt LIKE @search
+          )
+        ORDER BY
+          CASE u.ProfileType WHEN N'Coach' THEN 0 ELSE 1 END,
+          u.FullName;
+      `);
+
+    return res.json({ people: result.recordset.map(publicProfile) });
+  } catch (error) {
+    console.error('People lookup failed:', error);
+    return res.status(500).json({ error: 'Unable to load players and coaches.' });
+  }
+});
+
+app.get('/api/social/summary', async (req, res) => {
+  const userId = currentUserId(req);
+  if (!userId) {
+    return res.status(401).json({ error: 'Please log in to view your social summary.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool
+      .request()
+      .input('userId', sql.Int, userId)
+      .query(`
+        SELECT
+          fr.FriendRequestId,
+          fr.RequesterUserId,
+          fr.AddresseeUserId,
+          fr.Status,
+          fr.CreatedAt,
+          u.UserId,
+          u.FullName,
+          u.Email,
+          u.SkillLevel,
+          u.ProfileType,
+          u.Bio,
+          u.HomeCourt,
+          u.AvailabilityNote
+        FROM dbo.FriendRequests fr
+        JOIN dbo.Users u
+          ON u.UserId = CASE
+            WHEN fr.RequesterUserId = @userId THEN fr.AddresseeUserId
+            ELSE fr.RequesterUserId
+          END
+        WHERE fr.RequesterUserId = @userId OR fr.AddresseeUserId = @userId
+        ORDER BY fr.CreatedAt DESC;
+      `);
+
+    const rows = result.recordset;
+    return res.json({
+      friends: rows
+        .filter((row) => row.Status === 'accepted')
+        .map((row) => ({ ...publicProfile(row), requestId: row.FriendRequestId })),
+      incoming: rows
+        .filter((row) => row.Status === 'pending' && row.AddresseeUserId === userId)
+        .map((row) => ({ ...publicProfile(row), requestId: row.FriendRequestId })),
+      outgoing: rows
+        .filter((row) => row.Status === 'pending' && row.RequesterUserId === userId)
+        .map((row) => ({ ...publicProfile(row), requestId: row.FriendRequestId })),
+    });
+  } catch (error) {
+    console.error('Social summary failed:', error);
+    return res.status(500).json({ error: 'Unable to load your social summary.' });
+  }
+});
+
+app.post('/api/social/friend-requests', async (req, res) => {
+  const userId = currentUserId(req);
+  const targetUserId = Number(req.body.targetUserId);
+
+  if (!userId) {
+    return res.status(401).json({ error: 'Please log in before adding friends.' });
+  }
+
+  if (!Number.isInteger(targetUserId) || targetUserId <= 0 || targetUserId === userId) {
+    return res.status(400).json({ error: 'Choose a valid player or coach.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const existing = await pool
+      .request()
+      .input('userId', sql.Int, userId)
+      .input('targetUserId', sql.Int, targetUserId)
+      .query(`
+        SELECT TOP 1 FriendRequestId, Status
+        FROM dbo.FriendRequests
+        WHERE
+          (RequesterUserId = @userId AND AddresseeUserId = @targetUserId)
+          OR (RequesterUserId = @targetUserId AND AddresseeUserId = @userId);
+      `);
+
+    if (existing.recordset.length > 0) {
+      return res.status(409).json({ error: 'You already have a connection request with this user.' });
+    }
+
+    const result = await pool
+      .request()
+      .input('userId', sql.Int, userId)
+      .input('targetUserId', sql.Int, targetUserId)
+      .query(`
+        INSERT INTO dbo.FriendRequests (RequesterUserId, AddresseeUserId)
+        OUTPUT INSERTED.FriendRequestId, INSERTED.Status
+        VALUES (@userId, @targetUserId);
+      `);
+
+    return res.status(201).json({ request: result.recordset[0] });
+  } catch (error) {
+    console.error('Friend request failed:', error);
+    return res.status(500).json({ error: 'Unable to send friend request.' });
+  }
+});
+
+app.patch('/api/social/friend-requests/:requestId', async (req, res) => {
+  const userId = currentUserId(req);
+  const requestId = Number(req.params.requestId);
+  const action = String(req.body.action || '').toLowerCase();
+
+  if (!userId) {
+    return res.status(401).json({ error: 'Please log in to respond to requests.' });
+  }
+
+  if (!['accepted', 'declined'].includes(action)) {
+    return res.status(400).json({ error: 'Action must be accepted or declined.' });
+  }
+
+  try {
+    const pool = await getPool();
+    const result = await pool
+      .request()
+      .input('requestId', sql.Int, requestId)
+      .input('userId', sql.Int, userId)
+      .input('status', sql.NVarChar(20), action)
+      .query(`
+        UPDATE dbo.FriendRequests
+        SET Status = @status, RespondedAt = SYSUTCDATETIME()
+        OUTPUT INSERTED.FriendRequestId, INSERTED.Status
+        WHERE
+          FriendRequestId = @requestId
+          AND AddresseeUserId = @userId
+          AND Status = N'pending';
+      `);
+
+    if (result.recordset.length === 0) {
+      return res.status(404).json({ error: 'Pending request not found.' });
+    }
+
+    return res.json({ request: result.recordset[0] });
+  } catch (error) {
+    console.error('Friend response failed:', error);
+    return res.status(500).json({ error: 'Unable to update friend request.' });
   }
 });
 

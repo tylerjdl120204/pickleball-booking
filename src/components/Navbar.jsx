@@ -169,6 +169,16 @@ export default function Navbar() {
         My Bookings
         {upcomingCount > 0 && <span style={styles.badge}>{upcomingCount}</span>}
       </NavLink>
+      <NavLink
+        to="/social"
+        style={({ isActive }) => ({
+          ...styles.link,
+          ...(isActive ? styles.activeLink : {}),
+        })}
+        onClick={() => setMenuOpen(false)}
+      >
+        Social
+      </NavLink>
       {user ? (
         <>
           <span style={styles.userPill}>{user.name.split(' ')[0]}</span>

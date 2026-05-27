@@ -6,6 +6,7 @@ import CourtDetail from './pages/CourtDetail';
 import MyBookings from './pages/MyBookings';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import Social from './pages/Social';
 
 export default function App() {
   const appContainerStyle = {
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/court/:id" element={<CourtDetail />} />
           <Route path="/bookings" element={<MyBookings />} />
+          <Route path="/social" element={<Social />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
         </Routes>
